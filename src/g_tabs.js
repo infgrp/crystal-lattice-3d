@@ -35,7 +35,7 @@ const fact = (q, a) => `<details class="fact"><summary>${q}</summary><p>${a}</p>
 const eqCard = (title, list) => `<section class="card"><h3>${title}</h3>${list.map(([e, d]) => `<div class="eq">$$${e}$$${d ? `<small>${d}</small>` : ""}</div>`).join("")}</section>`;
 const modeBtns = (attr, list, cur) => `<div class="man"><span style="min-width:52px">보기</span>${list.map(([k, n]) => `<button type="button" data-${attr}="${k}" class="${k === cur ? "on" : ""}">${n}</button>`).join("")}</div>`;
 const TABS = {
-  amor: { name: "① 결정과 비결정", unit: "s", build: buildAmor, update: updAmor, dur: 46, stages: ST_A, cam: CAM_A[0], onStage: (i) => camTo(...CAM_A[i], 1200), graph: graphAmor,
+  amor: { name: "① 결정과 비결정", unit: "s", build: buildAmor, update: updAmor, dur: 46, stages: ST_A, cam: CAM_A[0], onStage: (i) => camFit(CAM_A[i], 1200), graph: graphAmor,
     ui: (t, i) => hlRows("atab", i, (s) => s),
     panel: () => `<section class="card"><h2>결정과 비결정</h2>
       <p>고체는 입자의 배열에 따라 <b>결정</b>과 <b>비결정</b>으로 나뉜다. 석영과 유리는 둘 다 SiO₂이지만, 석영은 결정이고 유리는 비결정이다.</p>${lg([[COL.si, "규소"], [COL.o, "산소"], ["#5fb8ff", "단위"], [COL.hl, "고리"]])}</section>
@@ -54,7 +54,7 @@ const TABS = {
         ${fact("결정을 기르는 법", "소금물이나 백반 용액을 천천히 증발시키면 입자들이 자리를 찾아 차곡차곡 쌓여 큰 결정이 된다. 너무 빨리 식히면 자리를 찾을 시간이 없어 작은 결정이나 비결정이 된다.")}
       </section>
       ${selCard}` },
-  metal: { name: "② 금속 결정과 단위 세포", unit: "s", build: buildMetal, update: updMetal, dur: 50, stages: ST_M, cam: CAM_M[0], onStage: (i) => camTo(...CAM_M[i], 1200), graph: graphMetal, bind: bindMetal,
+  metal: { name: "② 금속 결정과 단위 세포", unit: "s", build: buildMetal, update: updMetal, dur: 50, stages: ST_M, cam: CAM_M[0], onStage: (i) => { camFit(CAM_M[i], 1200); NM.zoom = null; }, graph: graphMetal, bind: bindMetal,
     ui: (t, i) => hlRows("mtab", i, (s) => s),
     meter: (t) => { const i = stageIdx(t), k = ST_M[i].k; return k === "trio" ? ["충전율", "52 · 68 · 74%"] : ["단위 세포 속 원자", `${LAT[k].per}개 · 배위수 ${LAT[k].cn}`]; },
     panel: () => `<section class="card"><h2>금속 결정과 단위 세포</h2>
@@ -72,19 +72,19 @@ const TABS = {
       <section class="card"><h3>관련된 사실</h3>
         ${fact("X선으로 결정을 보다 (1912~1913)", "라우에는 결정에 X선을 쏘면 회절 무늬가 생기는 것을 발견했다(1914 노벨상). 이어서 브래그 부자는 원자 층에서 반사된 X선이 $2d\\sin\\theta = n\\lambda$ 를 만족할 때 강해진다는 것을 밝혀 소금의 구조를 처음 알아냈다(1915 노벨상). 아들 로런스는 25세로, 지금도 가장 젊은 노벨 물리학상 수상자이다.")}
         ${fact("철은 온도에 따라 구조가 바뀐다", "철은 상온에서 체심 입방이지만 912 °C 이상에서는 면심 입방이 된다. 강철을 뜨겁게 했다가 물에 담가 급히 식히면(담금질) 구조가 바뀌는 도중에 굳어 매우 단단해진다.")}
-        ${fact("면심 입방 금속이 잘 늘어나는 까닭", "면심 입방에는 원자가 가장 빽빽한 평면이 여러 방향으로 있어 층이 미끄러질 길이 많다. 금 1 g으로 수 km 길이의 금실이나 수 m² 넓이의 금박을 만들 수 있다.")}
+        ${fact("면심 입방 금속이 잘 늘어나는 까닭", "면심 입방에는 원자가 가장 빽빽한 평면이 여러 방향으로 있어 층이 미끄러질 길이 많다. 금 1 g으로 수 km 길이의 금실이나 약 1 m² 넓이의 금박을 만들 수 있다.")}
         ${fact("케플러의 추측 (1611 → 1998)", "케플러는 같은 공을 가장 빽빽하게 쌓는 방법이 74%의 면심 입방(과일 가게의 오렌지 쌓기)이라고 추측했다. 이 추측은 1998년에야 컴퓨터를 이용해 증명되었다.")}
       </section>
       ${selCard}` },
-  pack: { name: "③ 조밀 쌓기", unit: "s", build: buildPack, update: updPack, dur: 46, stages: ST_P, cam: CAM_P[0], onStage: (i) => camTo(...CAM_P[i], 1200), graph: graphPack,
+  pack: { name: "③ 조밀 쌓기", unit: "s", build: buildPack, update: updPack, dur: 46, stages: ST_P, cam: CAM_P[0], onStage: (i) => camFit(CAM_P[i], 1200), graph: graphPack,
     ui: (t, i) => hlRows("ptab", i, (s) => s),
     panel: () => `<section class="card"><h2>조밀 쌓기 — 공을 가장 빽빽하게</h2>
       <p>같은 크기의 공을 층층이 쌓을 때, 셋째 층을 어디에 얹느냐에 따라 두 가지 구조가 생긴다. 둘 다 배위수 12, 충전율 74%로 가장 빽빽하다.</p>${lg([[COL.A, "A층"], [COL.Bl, "B층"], [COL.Cl, "C층"], [COL.hl, "면심 입방 단위 세포"]])}</section>
       <section class="card"><h3>그래프</h3><canvas id="graph" class="gr" width="500" height="400"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>두 가지 조밀 쌓기</h3><table class="cmp" id="ptab"><tr><th></th><th>쌓는 순서</th><th>예</th></tr>
-        <tr data-s="2"><td>육방 조밀 쌓기</td><td>ABAB…</td><td>Mg, Zn, Ti, Co</td></tr>
-        <tr data-s="3"><td>입방 조밀 쌓기<br>(= 면심 입방)</td><td>ABCABC…</td><td>Al, Cu, Ag, Au</td></tr></table></section>
+        <tr data-s="2"><td>육방 밀집 구조</td><td>ABAB…</td><td>Mg, Zn, Ti, Co</td></tr>
+        <tr data-s="3"><td>입방 밀집 구조<br>(= 면심 입방)</td><td>ABCABC…</td><td>Al, Cu, Ag, Au</td></tr></table></section>
       ${eqCard("구멍의 크기", [[H`r_{\text{사면체}} = \left(\sqrt{\tfrac32} - 1\right) r \approx 0.225\,r`, "공 4개 사이"], [H`r_{\text{팔면체}} = \left(\sqrt2 - 1\right) r \approx 0.414\,r`, "공 6개 사이"], [H`h = 2r\sqrt{\tfrac23} \approx 1.633\,r`, "층 사이의 높이"]])}
       <section class="card"><h3>관련된 사실</h3>
         ${fact("구멍의 수", "조밀 쌓기에서 공 하나당 팔면체 구멍은 1개, 사면체 구멍은 2개 있다. 그래서 면심 입방 단위 세포(공 4개)에는 팔면체 구멍 4개, 사면체 구멍 8개가 있다 — ④ 탭의 NaCl과 CaF₂가 이 구멍을 채운 구조이다.")}
@@ -92,7 +92,7 @@ const TABS = {
         ${fact("쌓임 결함", "실제 금속에서는 ABCABC… 사이에 가끔 ABCAB<b>A</b>BC… 처럼 순서가 어긋난 곳(쌓임 결함)이 생긴다. 이런 결함이 금속의 강도에 큰 영향을 준다.")}
       </section>
       ${selCard}` },
-  ion: { name: "④ 이온 결정", unit: "s", build: buildIon, update: updIon, dur: 54, stages: ST_I, cam: CAM_I[0], onStage: (i) => camTo(...CAM_I[i], 1200), graph: graphIon, bind: bindIon,
+  ion: { name: "④ 이온 결정", unit: "s", build: buildIon, update: updIon, dur: 54, stages: ST_I, cam: CAM_I[0], onStage: (i) => { camFit(CAM_I[i], 1200); NI.zoom = null; }, graph: graphIon, bind: bindIon,
     ui: (t, i) => hlRows("itab", i, (s) => s),
     panel: () => `<section class="card"><h2>이온 결정</h2>
       <p>양이온과 음이온이 <b>정전기적 인력</b>으로 규칙적으로 쌓인 결정이다. 이온의 크기 비와 전하 비가 구조를 정한다. 단계마다 공간 채움 → 단위 세포 자르기 → 배위수 순서로 보여 준다.</p>
@@ -102,7 +102,7 @@ const TABS = {
       ${stagesCard()}
       <section class="card"><h3>세 가지 이온 결정</h3><table class="cmp" id="itab"><tr><th></th><th>단위 세포 속</th><th>배위수</th><th>반지름 비</th></tr>
         <tr data-s="0"><td>NaCl</td><td>Na⁺ 4, Cl⁻ 4</td><td>6 : 6</td><td>0.56</td></tr>
-        <tr data-s="1"><td>CsCl</td><td>Cs⁺ 1, Cl⁻ 1</td><td>8 : 8</td><td>0.93</td></tr>
+        <tr data-s="1"><td>CsCl</td><td>Cs⁺ 1, Cl⁻ 1</td><td>8 : 8</td><td>0.96</td></tr>
         <tr data-s="2"><td>CaF₂</td><td>Ca²⁺ 4, F⁻ 8</td><td>8 : 4</td><td>0.85</td></tr></table></section>
       ${eqCard("식", [[H`F = k\frac{q_1 q_2}{r^2}`, "이온 사이의 힘(쿨롱 법칙): 전하가 클수록, 거리가 가까울수록 세다"], [H`\text{녹는점: } \text{MgO}\ (2852\ ^\circ\text{C}) > \text{NaCl}\ (801\ ^\circ\text{C})`, H`$\text{Mg}^{2+}, \text{O}^{2-}$ 는 전하가 2배이고 더 작아서 힘이 훨씬 세다`], [H`\frac{r_+}{r_-}:\ 0.225 \sim 0.414 \to 4,\ \ 0.414 \sim 0.732 \to 6,\ \ 0.732 \text{ 이상} \to 8`, "반지름 비에 따른 배위수(대략적인 규칙)"]])}
       <section class="card"><h3>관련된 사실</h3>
@@ -112,7 +112,7 @@ const TABS = {
         ${fact("형석의 이름", "형석(fluorite)은 녹는 온도가 낮아 제철할 때 ‘흐르게 하는 돌’(라틴어 fluere)로 썼다. 자외선을 받아 빛나는 현상인 형광(fluorescence)도 형석에서 이름을 땄다.")}
       </section>
       ${selCard}` },
-  cov: { name: "⑤ 공유 결정과 분자 결정", unit: "s", build: buildCov, update: updCov, dur: 52, stages: ST_C, cam: CAM_C[0], onStage: (i) => camTo(...CAM_C[i], 1200), graph: graphCov,
+  cov: { name: "⑤ 공유 결정과 분자 결정", unit: "s", build: buildCov, update: updCov, dur: 52, stages: ST_C, cam: CAM_C[0], onStage: (i) => camFit(CAM_C[i], 1200), graph: graphCov,
     ui: (t, i) => hlRows("ctab", i, (s) => s),
     panel: () => `<section class="card"><h2>공유 결정과 분자 결정</h2>
       <p><b>공유 결정</b>은 원자 전체가 공유 결합으로 이어진 거대한 그물이고, <b>분자 결정</b>은 분자들이 약한 분자 사이 힘(수소 결합 포함)으로 쌓인 것이다.</p>${lg([[COL.c, "탄소"], [COL.si, "규소"], [COL.o, "산소"], [COL.h, "수소"], [COL.e, "움직이는 전자"]])}</section>
@@ -125,10 +125,10 @@ const TABS = {
         <tr data-s="4"><td>분자</td><td>분자, 분자 사이 힘</td><td>낮다</td><td>안 통함</td><td>얼음, 드라이아이스, 아이오딘</td></tr></table></section>
       ${eqCard("식", [[H`\rho_{\text{얼음}} = 0.917\ \text{g/cm}^3 < \rho_{\text{물}} = 1.000\ \text{g/cm}^3`, "얼음은 빈 공간이 많아 물보다 밀도가 작다 (물은 4 °C에서 가장 무겁다)"], [H`\text{Si} : \text{O} = 1 : 4\times\tfrac12 = 1 : 2`, "석영의 화학식이 SiO₂인 까닭"]])}
       <section class="card"><h3>관련된 사실</h3>
-        ${fact("다이아몬드와 흑연: 동소체", "둘 다 탄소로만 되어 있지만 배열이 달라 성질이 정반대이다. 이렇게 같은 원소로 된 다른 물질을 동소체라 한다. 보통 압력에서는 흑연이 더 안정하지만, 다이아몬드가 흑연으로 바뀌는 데는 수십억 년이 걸린다.")}
+        ${fact("다이아몬드와 흑연: 동소체", "둘 다 탄소로만 되어 있지만 배열이 달라 성질이 정반대이다. 이렇게 같은 원소로 된 다른 물질을 동소체라 한다. 보통 압력에서는 흑연이 더 안정하지만, 상온에서는 다이아몬드가 흑연으로 바뀌는 변화가 너무 느려 사실상 일어나지 않는다.")}
         ${fact("그래핀 (2010 노벨상)", "흑연에서 한 층만 떼어 낸 것이 그래핀이다. 가임과 노보셀로프는 2004년 스카치테이프로 흑연을 계속 벗겨 내어 그래핀을 얻었다. 원자 한 층 두께이지만 강철보다 강하고 전기를 아주 잘 통한다.")}
         ${fact("얼음이 물에 뜨지 않는다면", "얼음이 물보다 무거웠다면 겨울에 호수가 바닥부터 얼어 물고기가 살 수 없었을 것이다. 물 위에 뜬 얼음이 아래의 물을 덮어 따뜻하게 지켜 준다.")}
-        ${fact("인공 다이아몬드", "1954년 제너럴 일렉트릭은 흑연에 5만 기압, 1500 °C 이상을 가해 다이아몬드를 만들었다. 지금은 공업용 다이아몬드 대부분이 인공이다.")}
+        ${fact("인공 다이아몬드", "1954년 제너럴 일렉트릭은 금속 촉매와 함께 흑연에 수만 기압, 1500 °C가 넘는 온도를 가해 다이아몬드를 만들었다. 지금은 공업용 다이아몬드 대부분이 인공이다.")}
       </section>
       ${selCard}` },
 };

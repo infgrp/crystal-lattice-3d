@@ -22,7 +22,7 @@ function latPts(L) {   // 3×3×3 세포 덩어리의 격자점(세포 좌표)
 }
 const inCell = (u) => u.every((x) => x > -0.001 && x < 1.001);
 function cellAtoms(L) { return latPts(L).filter(inCell); }
-function disposeM() { (NM.objs || []).forEach((o) => { try { (o.d ? o.d.m : o).dispose(); } catch (e) { /* 무시 */ } }); NM.objs = []; clearTagsOf(NM.tg); NM.tg = []; }
+function disposeM() { dropObjs(NM.objs); NM.objs = []; clearTagsOf(NM.tg); NM.tg = []; }
 function clearTagsOf(list) { (list || []).forEach((t) => { t.el.remove(); tags = tags.filter((x) => x !== t); }); }
 function setupM(key) {
   disposeM(); NM.key = key; const o = NM.objs, tg = NM.tg;
@@ -39,7 +39,7 @@ function setupM(key) {
     const cm = solidMat(COL.cu, { e: 0.12, s: 0.7, p: 80 }); NM.cut = [];
     U.forEach((u, i) => { if (!NM.inc[i]) return; const m = capPiece(P[i], 1, sideOf(u), cm, INFO.piece); m.setEnabled(false); NM.cut.push(m); o.push(m); });
     const pick1 = (f) => P.findIndex((p, i) => NM.inc[i] && f(U[i]));
-    const ic = pick1((u) => u.every((x) => x < 0.01)); tg.push(tag("꼭짓점: ⅛", () => (NM.cutOn ? P[ic].add(v3(-0.9, -0.9, -0.9)) : null), "hot"));
+    const ic = pick1((u) => u.every((x) => x < 0.01)); tg.push(tag("꼭짓점: ⅛", () => (NM.cutOn ? P[ic].add(v3(0.4, 0.4, 0.4)) : null), "hot"));
     if (key === "FCC") { const iff = pick1((u) => Math.abs(u[0] - 0.5) < 0.01 && Math.abs(u[1] - 0.5) < 0.01 && u[2] < 0.01); tg.push(tag("면: ½", () => (NM.cutOn ? P[iff].add(v3(0, 0, -1.3)) : null), "hot")); }
     if (key === "BCC") tg.push(tag("가운데: 1", () => (NM.cutOn ? v3(0, 0, 0) : null), "hot"));
     tg.push(tag(`배위수 ${L.cn}`, () => (NM.cnOn ? P[NM.ci].add(v3(0, 1.6, 0)) : null), "hot"));
@@ -61,16 +61,18 @@ function setupM(key) {
   }
 }
 function buildMetal() { sweep(); setGlow(); for (const k in NM) if (k !== "mode") delete NM[k]; NM.objs = []; NM.tg = []; NM.key = ""; }
-function tauM(t, i) { const s = ST_M[i]; if (NM.mode === "auto") return t - s.t0; return { ball: 1.5, fill: 5.4, cut: 7.5, cn: 10 }[NM.mode]; }
+function tauM(t, i) { const s = ST_M[i]; if (NM.mode === "auto") return t - s.t0; return { ball: 1.5, fill: 4.9, cut: 7.5, cn: 10 }[NM.mode]; }
 function updMetal(t, dt) {
   WT += dt; const i = stageIdx(t), key = ST_M[i].k; if (key !== NM.key) setupM(key);
   if (key === "trio") { const cut = t >= 41; for (const k in NM.trio) { const o = NM.trio[k]; o.full.forEach((m) => m.setEnabled(!cut)); o.cut.forEach((m) => m.setEnabled(cut)); o.ln.d.m.setEnabled(!cut); } return; }
   const tau = tauM(t, i), U = NM.U, P = NM.P;
-  const R = tau < 3 ? 0.4 : tau < 5.5 ? lerp(0.4, 0.995, smooth(3, 5.5, tau)) : tau < 8 ? 0.995 : 0.4;
-  const stA = tau < 3 ? 1 : tau < 4.5 ? 1 - smooth(3, 4.5, tau) : 0, outOn = tau < 5.8 || tau >= 8, cut = tau >= 6.6 && tau < 8, cn = tau >= 8;
+  const R = tau < 3 ? 0.4 : tau < 5 ? lerp(0.4, 0.995, smooth(3, 5, tau)) : tau < 8.6 ? 0.995 : 0.4;
+  const stA = tau < 3 ? 1 : tau < 4.5 ? 1 - smooth(3, 4.5, tau) : 0, outOn = tau < 5.2 || tau >= 8.6, cut = tau >= 5.9 && tau < 8.6, cn = tau >= 8.6;
   NM.cutOn = cut; NM.cnOn = cn;
+  // 잘라 보기: 단위 세포 하나만 남으므로 카메라를 가까이 당긴다
+  if (cut !== NM.zoom) { NM.zoom = cut; const c = CAM_M[i]; if (cut) camTo(v3(0, 0, 0), fitR(c[1] * 0.5), c[2], c[3], 900); else if (NM.zoomed) camFit(c, 900); NM.zoomed = true; }
   P.forEach((p, k) => {
-    const inc = NM.inc[k]; if (cut || (!outOn && !inc) || (tau >= 5.8 && tau < 6.6 && !inc && smooth(5.8, 6.6, tau) > 0.5)) { NM.at.hide(k); return; }
+    const inc = NM.inc[k]; if (cut || (!outOn && !inc) || (tau >= 5.2 && tau < 5.9 && !inc)) { NM.at.hide(k); return; }
     let c = inc ? COL.cu : COL.metal; if (cn) c = k === NM.ci ? COL.hl : NM.nb.includes(k) ? COL.nb : "#3b475a";
     NM.at.put(k, p, cn && (k === NM.ci || NM.nb.includes(k)) ? 0.5 : R, c);
   });
@@ -92,6 +94,10 @@ function graphMetal(t, i) {
     g.fillStyle = "#e0975a"; g.fillRect(x0, y + 10, unit * tot, 26); for (let q = 1; q < tot; q++) { g.fillStyle = "#0b1220"; g.fillRect(x0 + unit * q - 1, y + 10, 2, 26); }
     g.font = `18px ${F}`; g.fillStyle = "#dfe8f5"; g.textAlign = "right"; g.fillText("합계", x0 - 12, y + 29); g.textAlign = "left"; g.fillText(`${tot}개`, x0 + unit * tot + 10, y + 29);
     g.font = `17px ${F}`; g.fillStyle = "#5fe0ff"; g.fillText(`배위수(맞닿은 이웃): ${L.cn}`, 14, Hh - 46); g.fillStyle = "#9fb3cc"; g.fillText(`예: ${L.ex}`, 14, Hh - 18);
+  } else if (i === 3) {
+    const L0 = 64, R = W - 16, T = 78, Bm = Hh - 60, A = axes(g, W, Hh, L0, R, T, Bm, 0, 3, 0, 3, [], [[0, "0"], [1, "r"], [2, "2r"], [3, "3r"]], null, null);
+    [["SC", "a = 2r", 2], ["BCC", "a = 4r/√3", 4 / RT3], ["FCC", "a = 2√2 r", 2 * RT2]].forEach(([k, s, v], q) => { const L = LAT[k], x = A.X(q + 0.2), w = A.X(q + 0.8) - x; g.fillStyle = "#b88a6a"; g.fillRect(x, A.Y(v), w, A.Y(0) - A.Y(v)); g.fillStyle = "#fff"; g.font = `17px ${F}`; g.textAlign = "center"; g.fillText(`${v.toFixed(2)}r`, x + w / 2, A.Y(v) - 30); g.fillStyle = "#ffd24a"; g.font = `15px ${F}`; g.fillText(s, x + w / 2, A.Y(v) - 10); g.fillStyle = "#9fb3cc"; g.font = `16px ${F}`; g.fillText(L.n, x + w / 2, Bm + 28); g.textAlign = "left"; });
+    g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("한 변의 길이 a (원자 반지름 r 기준)", 14, 26); g.font = `15px ${F}`; g.fillStyle = "#9fb3cc"; g.fillText("맞닿는 방향: 모서리 · 몸 대각선 · 면 대각선", 14, 52);
   } else {
     const L0 = 64, R = W - 16, T = 78, Bm = Hh - 60, A = axes(g, W, Hh, L0, R, T, Bm, 0, 3, 0, 100, [], [[0, "0"], [25, "25"], [50, "50"], [74, "74"], [100, "100%"]], null, null);
     ["SC", "BCC", "FCC"].forEach((k, q) => { const L = LAT[k], x = A.X(q + 0.2), w = A.X(q + 0.8) - x; g.fillStyle = q === 2 ? "#e0975a" : "#b88a6a"; g.fillRect(x, A.Y(L.pf), w, A.Y(0) - A.Y(L.pf)); g.fillStyle = "#fff"; g.font = `18px ${F}`; g.textAlign = "center"; g.fillText(`${L.pf}%`, x + w / 2, A.Y(L.pf) - 10); g.fillStyle = "#9fb3cc"; g.font = `16px ${F}`; g.fillText(`${L.n} (${L.cn})`, x + w / 2, Bm + 28); g.textAlign = "left"; });

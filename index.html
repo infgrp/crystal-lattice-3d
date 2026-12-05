@@ -406,6 +406,15 @@ function hullMesh(P, hex, a = 0.22) {
   const m = new B.Mesh("hull", scene), vd = new B.VertexData(), nr = []; vd.positions = pos; vd.indices = idx; B.VertexData.ComputeNormals(pos, idx, nr); vd.normals = nr; vd.applyToMesh(m);
   const mt = solidMat(hex, { e: 0.35, s: 0.2, a }); mt.backFaceCulling = false; mt.disableDepthWrite = true; m.material = mt; m.isPickable = false; noGlow(m); return m;
 }
+// 단계가 바뀔 때 만든 것들을 재질까지 함께 지운다(같은 탭 안에서 단계를 오가도 쌓이지 않게)
+function dropObjs(list) {
+  const mats = new Set();
+  (list || []).forEach((o) => { const m = o && o.d ? o.d.m : o; if (!m) return; if (o.mat) mats.add(o.mat); if (m.material) mats.add(m.material); try { m.dispose(); } catch (e) { /* 무시 */ } });
+  mats.forEach((x) => { try { x.dispose(); } catch (e) { /* 무시 */ } }); TRASH = TRASH.filter((x) => !mats.has(x));
+}
+// 좁은 화면(세로로 긴 3D 창)에서는 옆으로 넓은 장면이 잘리지 않도록 카메라를 뒤로 뺀다
+function fitR(r) { const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight); return r * Math.pow(Math.max(1, 1.35 / asp), 0.85); }
+function camFit(c, ms) { camTo(c[0], fitR(c[1]), c[2], c[3], ms); }
 const near = (P, i, d, tol = 0.05) => P.map((q, j) => j).filter((j) => j !== i && Math.abs(V.Distance(P[i], P[j]) - d) < tol);
 function pick(list, f) { let b = -1, bv = Infinity; list.forEach((x, i) => { const v = f(x, i); if (v < bv) { bv = v; b = i; } }); return b; }
 
@@ -460,8 +469,10 @@ function buildAmor() {
 }
 // 가열: 결정은 녹는점에서 온도가 멈추고, 비결정은 서서히 물러진다
 const TMP = 1713, TSOFT = [1100, 1750];
-function heatC(t) { if (t < 27 || t >= 38) return [25, 0]; if (t < 31) return [lerp(25, TMP, (t - 27) / 4), 0]; if (t < 33.5) return [TMP, smooth(31, 33.5, t)]; return [Math.min(2000, lerp(TMP, 2000, (t - 33.5) / 3.5)), 1]; }
-function heatG(t) { if (t < 27 || t >= 38) return 25; return Math.min(2000, lerp(25, 2000, (t - 27) / 9.5)); }
+// 같은 불꽃으로 가열 → 녹기 전까지 두 고체의 온도 상승 빠르기(HR, °C/s)는 같다
+const HR = 280, TC1 = 27 + (TMP - 25) / HR, TC2 = TC1 + 2.2;
+function heatC(t) { if (t < 27 || t >= 38) return [25, 0]; if (t < TC1) return [25 + HR * (t - 27), 0]; if (t < TC2) return [TMP, smooth(TC1, TC2, t)]; return [Math.min(2000, TMP + HR * (t - TC2)), 1]; }
+function heatG(t) { if (t < 27 || t >= 38) return 25; return Math.min(2000, 25 + HR * (t - 27)); }
 function updAmor(t, dt) {
   WT += dt;
   const f2 = t < 14 ? 1 : t < 15 ? 1 - smooth(14, 15, t) : t < 26 ? 0 : smooth(26, 27, t), f3 = t < 14.5 ? 0 : t < 15.5 ? smooth(14.5, 15.5, t) : t < 26 ? 1 : 1 - smooth(26, 26.8, t);
@@ -559,7 +570,7 @@ function latPts(L) {   // 3×3×3 세포 덩어리의 격자점(세포 좌표)
 }
 const inCell = (u) => u.every((x) => x > -0.001 && x < 1.001);
 function cellAtoms(L) { return latPts(L).filter(inCell); }
-function disposeM() { (NM.objs || []).forEach((o) => { try { (o.d ? o.d.m : o).dispose(); } catch (e) { /* 무시 */ } }); NM.objs = []; clearTagsOf(NM.tg); NM.tg = []; }
+function disposeM() { dropObjs(NM.objs); NM.objs = []; clearTagsOf(NM.tg); NM.tg = []; }
 function clearTagsOf(list) { (list || []).forEach((t) => { t.el.remove(); tags = tags.filter((x) => x !== t); }); }
 function setupM(key) {
   disposeM(); NM.key = key; const o = NM.objs, tg = NM.tg;
@@ -576,7 +587,7 @@ function setupM(key) {
     const cm = solidMat(COL.cu, { e: 0.12, s: 0.7, p: 80 }); NM.cut = [];
     U.forEach((u, i) => { if (!NM.inc[i]) return; const m = capPiece(P[i], 1, sideOf(u), cm, INFO.piece); m.setEnabled(false); NM.cut.push(m); o.push(m); });
     const pick1 = (f) => P.findIndex((p, i) => NM.inc[i] && f(U[i]));
-    const ic = pick1((u) => u.every((x) => x < 0.01)); tg.push(tag("꼭짓점: ⅛", () => (NM.cutOn ? P[ic].add(v3(-0.9, -0.9, -0.9)) : null), "hot"));
+    const ic = pick1((u) => u.every((x) => x < 0.01)); tg.push(tag("꼭짓점: ⅛", () => (NM.cutOn ? P[ic].add(v3(0.4, 0.4, 0.4)) : null), "hot"));
     if (key === "FCC") { const iff = pick1((u) => Math.abs(u[0] - 0.5) < 0.01 && Math.abs(u[1] - 0.5) < 0.01 && u[2] < 0.01); tg.push(tag("면: ½", () => (NM.cutOn ? P[iff].add(v3(0, 0, -1.3)) : null), "hot")); }
     if (key === "BCC") tg.push(tag("가운데: 1", () => (NM.cutOn ? v3(0, 0, 0) : null), "hot"));
     tg.push(tag(`배위수 ${L.cn}`, () => (NM.cnOn ? P[NM.ci].add(v3(0, 1.6, 0)) : null), "hot"));
@@ -598,16 +609,18 @@ function setupM(key) {
   }
 }
 function buildMetal() { sweep(); setGlow(); for (const k in NM) if (k !== "mode") delete NM[k]; NM.objs = []; NM.tg = []; NM.key = ""; }
-function tauM(t, i) { const s = ST_M[i]; if (NM.mode === "auto") return t - s.t0; return { ball: 1.5, fill: 5.4, cut: 7.5, cn: 10 }[NM.mode]; }
+function tauM(t, i) { const s = ST_M[i]; if (NM.mode === "auto") return t - s.t0; return { ball: 1.5, fill: 4.9, cut: 7.5, cn: 10 }[NM.mode]; }
 function updMetal(t, dt) {
   WT += dt; const i = stageIdx(t), key = ST_M[i].k; if (key !== NM.key) setupM(key);
   if (key === "trio") { const cut = t >= 41; for (const k in NM.trio) { const o = NM.trio[k]; o.full.forEach((m) => m.setEnabled(!cut)); o.cut.forEach((m) => m.setEnabled(cut)); o.ln.d.m.setEnabled(!cut); } return; }
   const tau = tauM(t, i), U = NM.U, P = NM.P;
-  const R = tau < 3 ? 0.4 : tau < 5.5 ? lerp(0.4, 0.995, smooth(3, 5.5, tau)) : tau < 8 ? 0.995 : 0.4;
-  const stA = tau < 3 ? 1 : tau < 4.5 ? 1 - smooth(3, 4.5, tau) : 0, outOn = tau < 5.8 || tau >= 8, cut = tau >= 6.6 && tau < 8, cn = tau >= 8;
+  const R = tau < 3 ? 0.4 : tau < 5 ? lerp(0.4, 0.995, smooth(3, 5, tau)) : tau < 8.6 ? 0.995 : 0.4;
+  const stA = tau < 3 ? 1 : tau < 4.5 ? 1 - smooth(3, 4.5, tau) : 0, outOn = tau < 5.2 || tau >= 8.6, cut = tau >= 5.9 && tau < 8.6, cn = tau >= 8.6;
   NM.cutOn = cut; NM.cnOn = cn;
+  // 잘라 보기: 단위 세포 하나만 남으므로 카메라를 가까이 당긴다
+  if (cut !== NM.zoom) { NM.zoom = cut; const c = CAM_M[i]; if (cut) camTo(v3(0, 0, 0), fitR(c[1] * 0.5), c[2], c[3], 900); else if (NM.zoomed) camFit(c, 900); NM.zoomed = true; }
   P.forEach((p, k) => {
-    const inc = NM.inc[k]; if (cut || (!outOn && !inc) || (tau >= 5.8 && tau < 6.6 && !inc && smooth(5.8, 6.6, tau) > 0.5)) { NM.at.hide(k); return; }
+    const inc = NM.inc[k]; if (cut || (!outOn && !inc) || (tau >= 5.2 && tau < 5.9 && !inc)) { NM.at.hide(k); return; }
     let c = inc ? COL.cu : COL.metal; if (cn) c = k === NM.ci ? COL.hl : NM.nb.includes(k) ? COL.nb : "#3b475a";
     NM.at.put(k, p, cn && (k === NM.ci || NM.nb.includes(k)) ? 0.5 : R, c);
   });
@@ -629,6 +642,10 @@ function graphMetal(t, i) {
     g.fillStyle = "#e0975a"; g.fillRect(x0, y + 10, unit * tot, 26); for (let q = 1; q < tot; q++) { g.fillStyle = "#0b1220"; g.fillRect(x0 + unit * q - 1, y + 10, 2, 26); }
     g.font = `18px ${F}`; g.fillStyle = "#dfe8f5"; g.textAlign = "right"; g.fillText("합계", x0 - 12, y + 29); g.textAlign = "left"; g.fillText(`${tot}개`, x0 + unit * tot + 10, y + 29);
     g.font = `17px ${F}`; g.fillStyle = "#5fe0ff"; g.fillText(`배위수(맞닿은 이웃): ${L.cn}`, 14, Hh - 46); g.fillStyle = "#9fb3cc"; g.fillText(`예: ${L.ex}`, 14, Hh - 18);
+  } else if (i === 3) {
+    const L0 = 64, R = W - 16, T = 78, Bm = Hh - 60, A = axes(g, W, Hh, L0, R, T, Bm, 0, 3, 0, 3, [], [[0, "0"], [1, "r"], [2, "2r"], [3, "3r"]], null, null);
+    [["SC", "a = 2r", 2], ["BCC", "a = 4r/√3", 4 / RT3], ["FCC", "a = 2√2 r", 2 * RT2]].forEach(([k, s, v], q) => { const L = LAT[k], x = A.X(q + 0.2), w = A.X(q + 0.8) - x; g.fillStyle = "#b88a6a"; g.fillRect(x, A.Y(v), w, A.Y(0) - A.Y(v)); g.fillStyle = "#fff"; g.font = `17px ${F}`; g.textAlign = "center"; g.fillText(`${v.toFixed(2)}r`, x + w / 2, A.Y(v) - 30); g.fillStyle = "#ffd24a"; g.font = `15px ${F}`; g.fillText(s, x + w / 2, A.Y(v) - 10); g.fillStyle = "#9fb3cc"; g.font = `16px ${F}`; g.fillText(L.n, x + w / 2, Bm + 28); g.textAlign = "left"; });
+    g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("한 변의 길이 a (원자 반지름 r 기준)", 14, 26); g.font = `15px ${F}`; g.fillStyle = "#9fb3cc"; g.fillText("맞닿는 방향: 모서리 · 몸 대각선 · 면 대각선", 14, 52);
   } else {
     const L0 = 64, R = W - 16, T = 78, Bm = Hh - 60, A = axes(g, W, Hh, L0, R, T, Bm, 0, 3, 0, 100, [], [[0, "0"], [25, "25"], [50, "50"], [74, "74"], [100, "100%"]], null, null);
     ["SC", "BCC", "FCC"].forEach((k, q) => { const L = LAT[k], x = A.X(q + 0.2), w = A.X(q + 0.8) - x; g.fillStyle = q === 2 ? "#e0975a" : "#b88a6a"; g.fillRect(x, A.Y(L.pf), w, A.Y(0) - A.Y(L.pf)); g.fillStyle = "#fff"; g.font = `18px ${F}`; g.textAlign = "center"; g.fillText(`${L.pf}%`, x + w / 2, A.Y(L.pf) - 10); g.fillStyle = "#9fb3cc"; g.font = `16px ${F}`; g.fillText(`${L.n} (${L.cn})`, x + w / 2, Bm + 28); g.textAlign = "left"; });
@@ -643,8 +660,8 @@ const HL = 2 * Math.sqrt(2 / 3), RH = 5.4, YO = -1.5 * HL;   // 층 사이 높�
 const ST_P = [
   { n: "A층: 가장 빽빽한 평면", t0: 0, d: H`같은 크기의 공을 평면에 가장 빽빽하게 늘어놓으면 공 하나를 <b>이웃 6개</b>가 둘러싼다. 이 층을 <b>A층</b>이라 하자. 공 사이에는 오목한 자리가 생긴다.` },
   { n: "B층: 오목한 자리에 얹기", t0: 7, d: H`A층 위의 오목한 자리는 두 종류(<b>B 자리</b> 주황, <b>C 자리</b> 초록)이다. 둘째 층은 한 종류에만 앉을 수 있다 — B 자리에 앉힌 층이 <b>B층</b>. 이제 C 자리는 비어 있다.` },
-  { n: "ABAB…: 육방 조밀 쌓기", t0: 15, d: H`셋째 층을 A층과 <b>똑같은 자리</b>에 얹으면 ABAB… 로 되풀이된다. 이것이 <b>육방 조밀 쌓기</b>(마그네슘, 아연, 타이타늄)이다. 육각기둥 모양의 단위가 보인다.` },
-  { n: "ABCABC…: 면심 입방", t0: 24, d: H`셋째 층을 비어 있던 <b>C 자리</b>에 얹으면 ABCABC… 가 된다. 이 쌓임에서 원자 14개를 골라 돌려 보면 <b>면심 입방</b> 단위 세포가 나타난다. 정육면체의 몸 대각선이 층에 수직이다. 두 쌓기 모두 배위수 12, 충전율 74%이다.` },
+  { n: "ABAB…: 육방 밀집 구조", t0: 15, d: H`셋째 층을 A층과 <b>똑같은 자리</b>에 얹으면 ABAB… 로 되풀이된다. 이것이 <b>육방 밀집 구조</b>(마그네슘, 아연, 타이타늄)이다. 육각기둥 모양의 단위가 보인다.` },
+  { n: "ABCABC…: 면심 입방", t0: 24, d: H`셋째 층을 비어 있던 <b>C 자리</b>에 얹으면 ABCABC… 가 된다. 이 쌓임에서 원자 14개를 골라 돌려 보면 <b>면심 입방</b> 단위 세포가 나타난다. 정육면체의 몸 대각선이 층에 수직이다. 두 구조 모두 배위수 12, 충전율 74%이다.` },
   { n: "사면체 구멍과 팔면체 구멍", t0: 35, d: H`조밀 쌓기에도 빈틈이 있다. 공 4개로 둘러싸인 <b>사면체 구멍</b>(작다, 반지름 $0.225r$)과 공 6개로 둘러싸인 <b>팔면체 구멍</b>(크다, $0.414r$)이다. 이온 결정에서는 작은 양이온이 이 구멍에 들어간다.` }];
 const CAM_P = [[v3(0, -1.2, 0), 24, -Math.PI / 2 - 0.4, 0.7], [v3(0, -0.6, 0), 24, -Math.PI / 2 - 0.4, 0.85], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, -1.2, 0), 20, -Math.PI / 2 - 0.3, 1.0]];
 function packGen() {
@@ -662,7 +679,7 @@ function buildPack() {
   const G = packGen(); Object.assign(NP, G);
   const nmx = Math.max(...G.L.map((l) => l.length));
   NP.lay = [0, 1, 2, 3].map(() => new Atoms(nmx, INFO.sphere, 28)); NP.hi = new Atoms(20, INFO.sphere, 32); NP.mk = new Atoms(80, INFO.site, 16, 0.4);
-  NP.cubeE = new Sticks(12, COL.hl, 0.06, false); NP.hex = new Sticks(18, "#5fe0ff", 0.05, false);
+  NP.cubeE = new Sticks(12, COL.hl, 0.06, false); NP.hex = new Sticks(18, "#5fe0ff", 0.08, false);
   // 사면체·팔면체 구멍
   const A = G.L[0], Bs = G.L[1], Cs = G.L[2].map((p) => v3(p.x, 0, p.z));
   const bi = pick(Bs, (p) => Math.hypot(p.x + 2.4, p.z - 0.6)), bt = Bs[bi], tA = A.map((p, k) => k).filter((k) => Math.abs(V.Distance(A[k], bt) - 2) < 0.02);
@@ -677,7 +694,7 @@ function buildPack() {
   tag("A층", win(0, 15, () => v3(RH + 1.6, YO, 0)), "val"); tag("B층", win(9.5, 24, () => v3(RH + 1.6, YO + HL, 0)), "val");
   tag("A층 (다시)", win(15.5, 24, () => v3(RH + 1.6, YO + 2 * HL, 0)), "val"); tag("B층", win(18, 24, () => v3(RH + 1.6, YO + 3 * HL, 0)), "val");
   tag("이웃 6개", win(3, 7, () => v3(0, YO + 1.7, 0)), "hot"); tag("B 자리", win(7.5, 10, () => NP.bSite.add(v3(0, YO + 1.4, 0))), "hot"); tag("C 자리: 비어 있다", win(7.5, 15, () => NP.cSite.add(v3(0, YO + 1.4, 0))), "hot");
-  tag("육방 조밀 쌓기 (ABAB…)", win(20.5, 24, () => v3(0, YO + 4 * HL + 1.4, 0)), "hot");
+  tag("육방 밀집 구조 (ABAB…)", win(20.5, 24, () => v3(0, YO + 4 * HL + 1.4, 0)), "hot");
   tag("C층", win(25, 31, () => v3(RH + 1.6, YO + 2 * HL, 0)), "val"); tag("A층", win(27.5, 31, () => v3(RH + 1.6, YO + 3 * HL, 0)), "val");
   tag("면심 입방 단위 세포가 보인다", win(32.5, 35, () => v3(0, YO + 1.5 * HL + 4.0, 0)), "hot");
   tag("사면체 구멍 (이웃 4)", win(36, 46, () => NP.tet.c.add(v3(0, YO - 2.1, 0))), "hot"); tag("팔면체 구멍 (이웃 6)", win(36, 46, () => NP.oct.c.add(v3(0, YO - 2.3, 0))), "hot");
@@ -750,7 +767,7 @@ const ION = {
   NaCl: { n: "염화 나트륨", a: 5.64, cells: 2, cen: [1.5, 1, 1], cat: ["Na", COL.na, 1.02, "Na⁺"], an: ["Cl", COL.cl, 1.81, "Cl⁻"], cn: [6, 6], per: [4, 4],
     basis: [[1, 0, 0, 0], [1, 0.5, 0.5, 0], [1, 0.5, 0, 0.5], [1, 0, 0.5, 0.5], [0, 0.5, 0, 0], [0, 0, 0.5, 0], [0, 0, 0, 0.5], [0, 0.5, 0.5, 0.5]], ratio: 0.56 },
   CsCl: { n: "염화 세슘", a: 4.12, cells: 3, cen: [1.5, 1.5, 1.5], cat: ["Cs", COL.cs, 1.74, "Cs⁺"], an: ["Cl", COL.cl, 1.81, "Cl⁻"], cn: [8, 8], per: [1, 1],
-    basis: [[1, 0, 0, 0], [0, 0.5, 0.5, 0.5]], ratio: 0.93 },
+    basis: [[1, 0, 0, 0], [0, 0.5, 0.5, 0.5]], ratio: 0.96 },
   CaF2: { n: "플루오린화 칼슘(형석)", a: 5.46, cells: 2, cen: [1, 1, 1], cat: ["Ca", COL.ca, 1.12, "Ca²⁺"], an: ["F", COL.f, 1.31, "F⁻"], cn: [8, 4], per: [4, 8],
     basis: [[0, 0, 0, 0], [0, 0.5, 0.5, 0], [0, 0.5, 0, 0.5], [0, 0, 0.5, 0.5], ...[0.25, 0.75].flatMap((x) => [0.25, 0.75].flatMap((y) => [0.25, 0.75].map((z) => [1, x, y, z])))], ratio: 0.85 } };
 const ST_I = [
@@ -759,7 +776,7 @@ const ST_I = [
   { n: "형석(CaF₂)", t0: 22, k: "CaF2", d: H`$\text{Ca}^{2+}$ 가 면심 입방으로 늘어서고, 그 사이의 사면체 구멍 8개에 모두 $\text{F}^-$ 가 들어 있다. 단위 세포 속 $\text{Ca}^{2+}$ 4개, $\text{F}^-$ 8개 → 1 : 2, 그래서 화학식이 $\text{CaF}_2$ 이다. $\text{Ca}^{2+}$ 는 $\text{F}^-$ 8개, $\text{F}^-$ 는 $\text{Ca}^{2+}$ 4개와 맞닿는다(8 : 4).` },
   { n: "부서짐과 펴짐", t0: 33, k: "slab", d: H`힘을 주어 층을 한 칸 밀어 본다. <b>이온 결정</b>은 같은 전하를 띤 이온끼리 마주 보게 되어 서로 밀어내고 <b>쪼개진다</b>(부서지기 쉽다). <b>금속</b>은 자유 전자가 양이온 사이를 메우고 있어 층이 미끄러져도 결합이 유지된다 — 펴지고 늘어난다.` },
   { n: "전기 전도성", t0: 44, k: "cond", d: H`고체 이온 결정은 이온이 제자리에 묶여 있어 전류가 흐르지 않는다. 녹이거나 물에 녹이면 이온이 자유롭게 움직여 $(+)$ 이온은 $(-)$극으로, $(-)$ 이온은 $(+)$극으로 가며 전류가 흐른다.` }];
-const CAM_I = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 40, -Math.PI / 2, 1.5], [v3(0, -1, 0), 38, -Math.PI / 2 - 0.15, 1.35]];
+const CAM_I = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(1.5, 0, 0), 46, -Math.PI / 2, 1.5], [v3(0, -1, 0), 38, -Math.PI / 2 - 0.15, 1.35]];
 function ionPts(S, n) {
   const P = [], seen = new Set();
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) for (const b of S.basis) {
@@ -767,7 +784,7 @@ function ionPts(S, n) {
   }
   return P;
 }
-function disposeI() { (NI.objs || []).forEach((o) => { try { (o.d ? o.d.m : o).dispose(); } catch (e) { /* 무시 */ } }); NI.objs = []; clearTagsOf(NI.tg); NI.tg = []; }
+function disposeI() { dropObjs(NI.objs); NI.objs = []; clearTagsOf(NI.tg); NI.tg = []; }
 function setupI(key) {
   disposeI(); NI.key = key; const o = NI.objs, tg = NI.tg;
   if (ION[key]) {
@@ -790,10 +807,11 @@ function setupI(key) {
     const s = 2.82, cols = 7, rows = 4; NI.sl = { s, cols, rows };
     NI.io = new Atoms(cols * rows, INFO.slabI, 28); NI.me = new Atoms(cols * rows, INFO.slabM, 28); NI.el = new Atoms(90, INFO.esea, 10, 0.9); o.push(NI.io, NI.me, NI.el);
     NI.flash = box(cols * s + 1, 0.5, 3, v3(-11, 0, 0), emat("#ff4040", 0.0)); NI.flash.material.alpha = 0; noGlow(NI.flash); o.push(NI.flash);
-    tg.push(tag("이온 결정", v3(-11, 8.4, 0), "val")); tg.push(tag("금속", v3(11, 8.4, 0), "val"));
-    tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 39 ? v3(-11 - cols * s / 2 - 2.5, s * 1.5, 0) : null), "hot")); tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 39 ? v3(11 - cols * s / 2 - 2.5, s * 1.5, 0) : null), "hot"));
-    tg.push(tag("같은 전하끼리 마주 본다 → 밀어낸다 → 쪼개진다", () => (TL.t > 37 ? v3(-11, -7.6, 0) : null), "hot"));
-    tg.push(tag("전자가 메워 주어 붙어 있다 → 펴진다", () => (TL.t > 37 ? v3(11, -7.6, 0) : null), "hot"));
+    // 이름표는 쪼개진 윗층과 겹치지 않도록 쪼개지기 전까지만 위에 둔다
+    tg.push(tag("이온 결정", () => (TL.t < 38 ? v3(-11, 8.4, 0) : null), "val")); tg.push(tag("금속", () => (TL.t < 38 ? v3(11, 8.4, 0) : null), "val"));
+    tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 38 ? v3(-11 - cols * s / 2 + 1.5, s * 1.5 + 2.6, 0) : null), "hot")); tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 38 ? v3(11 - cols * s / 2 + 1.5, s * 1.5 + 2.6, 0) : null), "hot"));
+    tg.push(tag("이온 결정: 같은 전하끼리 밀어내 쪼개진다", () => (TL.t > 37 ? v3(-11, -7.6, 0) : null), "hot"));
+    tg.push(tag("금속: 전자가 메워 주어 펴진다", () => (TL.t > 37 ? v3(11, -7.6, 0) : null), "hot"));
   } else {
     NI.cond = true; const bx = [-10, 10];
     const gm = glassMat(); bx.forEach((x) => { const b = box(13, 9, 7, v3(x, -1.5, 0), gm, INFO.beaker); o.push(b); });
@@ -815,6 +833,7 @@ function updIon(t, dt) {
     const tau = NI.mode === "auto" ? t - ST_I[i].t0 : { fill: 1.5, cut: 5, ball: 8 }[NI.mode], S = NI.S, P = NI.P, U = NI.U;
     const cut = tau >= 3.5 && tau < 6.5, ballM = tau >= 6.5, k2 = ballM ? smooth(6.5, 7.5, tau) : 0, sc = lerp(0.97, 0.42, k2);
     NI.cutOn = cut; NI.cnOn = ballM && tau >= 7.5;
+    if (cut !== NI.zoom) { NI.zoom = cut; const c = CAM_I[i]; if (cut) camTo(v3(0, 0, 0), fitR(c[1] * 0.6), c[2], c[3], 900); else if (NI.zoomed) camFit(c, 900); NI.zoomed = true; }
     P.forEach((p, k) => { const an = U[k].an, O = an ? NI.atA : NI.atC, X = an ? NI.atC : NI.atA; X.hide(k); if (cut) { O.hide(k); return; } let c = an ? S.an[1] : S.cat[1]; if (NI.cnOn && k !== NI.ci && !NI.nb.includes(k)) c = an ? "#2f5a3a" : "#4a3a6a"; if (NI.cnOn && k === NI.ci) c = COL.hl; O.put(k, p, (an ? S.an[2] : S.cat[2]) * sc, c); });
     NI.atA.flush(); NI.atC.flush();
     NI.pr.forEach(([a, b], k) => { if (ballM) NI.bd.link(k, P[a], P[b], 0.12 * k2); else NI.bd.hide(k); }); NI.bd.flush();
@@ -849,7 +868,7 @@ function graphIon(t, i) {
   if (i <= 2) {
     const A = axes(g, W, Hh, L, R, T, Bm, 0.2, 1, 0, 1, [[0.225, "0.225"], [0.414, "0.414"], [0.732, "0.732"], [1, "1"]], [], "양이온 반지름 ÷ 음이온 반지름", null);
     [[0.225, 0.414, "4", "#5fb8ff"], [0.414, 0.732, "6", "#66e09a"], [0.732, 1, "8", "#ffb347"]].forEach(([x0, x1, n, c]) => { g.fillStyle = c + "33"; g.fillRect(A.X(x0), T, A.X(x1) - A.X(x0), Bm - T); g.fillStyle = c; g.font = `17px ${F}`; g.textAlign = "center"; g.fillText(`배위수 ${n}`, (A.X(x0) + A.X(x1)) / 2, T + 22); g.textAlign = "left"; });
-    [["ZnS", 0.40, null], ["NaCl", 0.56, "NaCl"], ["CaF₂", 0.85, "CaF2"], ["CsCl", 0.93, "CsCl"]].forEach(([n, r, k], q) => { const on = ST_I[i].k === k, y = Bm - 40 - q * 52; g.fillStyle = on ? "#ffd24a" : "#9fb3cc"; g.beginPath(); g.arc(A.X(r), y, on ? 9 : 6, 0, 2 * Math.PI); g.fill(); g.font = `${on ? 18 : 15}px ${F}`; g.fillText(n, A.X(r) + 12, y + 6); });
+    [["ZnS", 0.33, null], ["NaCl", ION.NaCl.ratio, "NaCl"], ["CaF₂", ION.CaF2.ratio, "CaF2"], ["CsCl", ION.CsCl.ratio, "CsCl"]].forEach(([n, r, k], q) => { const on = ST_I[i].k === k, y = Bm - 40 - q * 52; g.fillStyle = on ? "#ffd24a" : "#9fb3cc"; g.beginPath(); g.arc(A.X(r), y, on ? 9 : 6, 0, 2 * Math.PI); g.fill(); g.font = `${on ? 18 : 15}px ${F}`; g.fillText(n, A.X(r) + 12, y + 6); });
     g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("반지름 비와 배위수", 14, 26); g.font = `15px ${F}`; g.fillStyle = "#9fb3cc"; g.fillText("양이온이 클수록 더 많은 음이온이 둘러쌀 수 있다", 14, 52);
   } else if (i === 3) {
     const x = clamp((t - 35) / 3), A = axes(g, W, Hh, L, R, T, Bm, 0, 1, -1.2, 1.2, [[0, "0"], [0.5, "½"], [1, "1칸"]], [[-1, "낮음"], [0, "0"], [1, "높음"]], "층이 미끄러진 거리", null);
@@ -871,18 +890,21 @@ const NC = {};
 const ST_C = [
   { n: "다이아몬드", t0: 0, k: "dia", d: H`탄소 원자 하나가 이웃 탄소 4개와 <b>공유 결합</b>하여 정사면체(결합각 $109.5^\circ$)를 이루고, 이것이 3차원으로 끝없이 이어진다. 결정 전체가 거대한 분자 하나와 같아서 매우 단단하고 녹는점이 높다. 자유롭게 움직이는 전자가 없어 전기가 통하지 않는다.` },
   { n: "흑연", t0: 10, k: "gra", d: H`탄소 원자 하나가 이웃 3개와 결합한 <b>육각형 그물 평면</b>이 층층이 쌓여 있다. 층 사이는 약한 힘으로만 붙어 있어 잘 미끄러진다(연필심). 결합에 쓰이지 않은 전자 하나씩이 층을 따라 움직여 <b>전기가 통한다</b>.` },
-  { n: "석영(SiO₂)", t0: 20, k: "qtz", d: H`규소 하나가 산소 4개와, 산소 하나가 규소 2개와 결합한 정사면체가 꼭짓점을 나누며 3차원으로 이어진 공유 결정이다. 규소 : 산소 = 1 : 2 라서 화학식은 $\text{SiO}_2$ 이다. 단단하고 녹는점이 높다(약 1700 °C).` },
+  { n: "석영(SiO₂)", t0: 20, k: "qtz", d: H`규소 하나가 산소 4개와, 산소 하나가 규소 2개와 결합한 정사면체가 꼭짓점을 나누며 3차원으로 이어진 공유 결정이다. 규소 : 산소 = 1 : 2 라서 화학식은 $\text{SiO}_2$ 이다. 단단하고 녹는점이 높다(약 1700 °C). (그림은 연결 방식만 보이도록 단순하게 그린 모형이다.)` },
   { n: "얼음", t0: 29, k: "ice", d: H`물 분자는 이웃 물 분자 4개와 <b>수소 결합</b>(점선)을 하여 사면체 방향으로 늘어선다. 그래서 육각형 고리 사이에 <b>빈 공간</b>이 많다. 얼음이 녹으면 일부 수소 결합이 끊어지며 분자가 빈 곳으로 들어가 부피가 줄어든다 — 얼음이 물에 뜨는 까닭이다.` },
   { n: "드라이아이스(CO₂)", t0: 38, k: "dry", d: H`이산화 탄소 <b>분자</b>가 면심 입방으로 늘어선 <b>분자 결정</b>이다. 분자 안의 결합은 강한 공유 결합이지만 분자 사이의 힘은 아주 약하다. 그래서 $-78.5\ ^\circ\text{C}$ 에서 액체를 거치지 않고 바로 기체가 된다(승화).` },
-  { n: "네 가지 결정 비교", t0: 46, k: "cmp", d: H`입자를 묶는 힘이 무엇이냐에 따라 성질이 달라진다. 공유 결정(다이아몬드, 왼쪽)은 원자 전체가 공유 결합으로 묶여 녹는점이 아주 높고, 분자 결정(드라이아이스, 오른쪽)은 약한 분자 사이 힘으로 묶여 녹는점이 낮다.` }];
-const CAM_C = [[v3(0, 0, 0), 22, -Math.PI / 2 - 0.5, 1.2], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.45, 1.25], [v3(0, 0, 0), 26, -Math.PI / 2 - 0.5, 1.2], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.5, 1.2], [v3(0, -0.5, 0), 30, -Math.PI / 2 - 0.2, 1.25]];
+  { n: "네 가지 결정 비교", t0: 46, k: "cmp", d: H`입자를 묶는 힘이 무엇이냐에 따라 성질이 달라진다. 공유 결정(다이아몬드, 왼쪽)은 원자 전체가 공유 결합으로 묶여 녹는점이 아주 높고, 분자 결정(드라이아이스, 오른쪽)은 약한 분자 사이 힘으로 묶여 녹는점이 낮다. 오른쪽 그래프에서 분자·금속·이온·공유 결정 네 가지의 녹는점을 견주어 보자.` }];
+const CAM_C = [[v3(0, 0, 0), 22, -Math.PI / 2 - 0.5, 1.2], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.45, 1.25], [v3(0, 0, 0), 26, -Math.PI / 2 - 0.5, 1.2], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, 0, 0), 24, -Math.PI / 2 - 0.5, 1.2], [v3(0, -0.5, 0), 24, -Math.PI / 2 - 0.2, 1.25]];
 function diaPts(a, nq, off) {   // 다이아몬드 격자: 1/4 단위 정수 좌표 0..nq
   const P = []; for (let i = 0; i <= nq; i++) for (let j = 0; j <= nq; j++) for (let k = 0; k <= nq; k++) {
     const ev = i % 2 === 0 && j % 2 === 0 && k % 2 === 0 && (i + j + k) % 4 === 0, od = i % 2 === 1 && j % 2 === 1 && k % 2 === 1 && (i + j + k - 3) % 4 === 0;
     if (ev || od) P.push(v3(i - nq / 2, j - nq / 2, k - nq / 2).scale(a / 4).add(off || v3(0, 0, 0)));
   }
-  const E = []; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (Math.abs(V.Distance(P[i], P[j]) - (RT3 * a) / 4) < 0.02) E.push([i, j]);
-  return { P, E };
+  const E0 = []; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) if (Math.abs(V.Distance(P[i], P[j]) - (RT3 * a) / 4) < 0.02) E0.push([i, j]);
+  // 결합이 하나도 없는 원자(덩어리 모서리에 홀로 떠 있는 점)는 뺀다
+  const deg = P.map(() => 0); E0.forEach(([i, j]) => { deg[i]++; deg[j]++; });
+  const map = [], Q = []; P.forEach((p, k) => { if (deg[k] > 0) { map[k] = Q.length; Q.push(p); } });
+  return { P: Q, E: E0.map(([i, j]) => [map[i], map[j]]) };
 }
 function dryPts(a, n, off) {
   const M = [], dirs = { "000": [1, 1, 1], "110": [1, -1, -1], "101": [-1, 1, -1], "011": [-1, -1, 1] };
@@ -905,9 +927,19 @@ function iceGen() {
     if (dn > 2) want = -1; else if (dg - dn > 2) want = 1; else continue;
     const cand = adj[v].filter((e) => ((o[e] === 0 ? E[e][0] : E[e][1]) === v) === (want < 0)); const e = cand[Math.floor(rnd() * cand.length)]; o[e] ^= 1;
   }
-  return { N, E, o, d };
+  // 가장자리 분자: 잘린 결합 방향(사면체 방향)으로 남은 수소를 붙여 분자마다 H 2개를 맞춘다
+  const dirs = (v) => adj[v].map((e) => N[E[e][0] === v ? E[e][1] : E[e][0]].subtract(N[v]).normalize());
+  const full = []; for (let v = 0; v < N.length; v++) if (deg[v] === 4) full.push(dirs(v));
+  const X = [];
+  for (let v = 0; v < N.length; v++) {
+    let need = 2 - don(v); if (need <= 0 || deg[v] >= 4) continue;
+    const have = dirs(v), set = full.find((D) => have.every((h) => D.some((q) => V.Dot(q, h) > 0.97)));
+    if (!set) continue;
+    set.filter((q) => !have.some((h) => V.Dot(q, h) > 0.97)).forEach((q) => { if (need-- > 0) X.push([v, q]); });
+  }
+  return { N, E, o, d, X };
 }
-function disposeC() { (NC.objs || []).forEach((o) => { try { (o.d ? o.d.m : o).dispose(); } catch (e) { /* 무시 */ } }); NC.objs = []; clearTagsOf(NC.tg); NC.tg = []; }
+function disposeC() { dropObjs(NC.objs); NC.objs = []; clearTagsOf(NC.tg); NC.tg = []; }
 function molSet(M, info) { const at = new Atoms(M.length * 3, info, 22), st = new Sticks(M.length * 2, "#c9d2de", 0.13, true); NC.objs.push(at, st); return { at, st, M }; }
 function drawMol(S, k, p, d, rot) {
   const dd = rot ? d.applyRotationQuaternion(rot) : d, o1 = p.add(dd.scale(1.16)), o2 = p.subtract(dd.scale(1.16));
@@ -940,9 +972,10 @@ function setupC(key) {
     tg.push(tag("SiO₄ 정사면체", v3(0, 2.2, 0), "hot"));
   }
   if (key === "ice") {
-    const G = iceGen(); NC.ice = G; const ox = new Atoms(G.N.length, INFO.Ow, 24), hy = new Atoms(G.E.length, INFO.H, 16), st = new Sticks(G.E.length, "#e8edf5", 0.11, true), hb = new Sticks(G.E.length, "#7fd8ff", 0.05, false); o.push(ox, hy, st, hb);
+    const G = iceGen(); NC.ice = G; const ox = new Atoms(G.N.length, INFO.Ow, 24), hy = new Atoms(G.E.length + G.X.length, INFO.H, 16), st = new Sticks(G.E.length + G.X.length, "#e8edf5", 0.11, true), hb = new Sticks(G.E.length, "#7fd8ff", 0.05, false); o.push(ox, hy, st, hb);
     hb.mat.alpha = 0.55; G.N.forEach((p, k) => ox.put(k, p, 0.6, COL.o));
     G.E.forEach(([i, j], e) => { const dn = G.o[e] === 0 ? i : j, ac = G.o[e] === 0 ? j : i, dir = G.N[ac].subtract(G.N[dn]).normalize(), h = G.N[dn].add(dir.scale(0.97)); hy.put(e, h, 0.3, COL.h); st.link(e, G.N[dn], h); hb.link(e, h.add(dir.scale(0.32)), G.N[ac].subtract(dir.scale(0.62))); });
+    G.X.forEach(([v, q], k) => { const h = G.N[v].add(q.scale(0.97)), id = G.E.length + k; hy.put(id, h, 0.3, COL.h); st.link(id, G.N[v], h); });
     ox.flush(); hy.flush(); st.flush(); hb.flush();
     tg.push(tag("육각형 고리 · 빈 공간", v3(0, 5.7, 0), "hot")); tg.push(tag("수소 결합 (점선)", v3(6.8, -2.5, 0), "dim"));
   }
@@ -1024,7 +1057,7 @@ const fact = (q, a) => `<details class="fact"><summary>${q}</summary><p>${a}</p>
 const eqCard = (title, list) => `<section class="card"><h3>${title}</h3>${list.map(([e, d]) => `<div class="eq">$$${e}$$${d ? `<small>${d}</small>` : ""}</div>`).join("")}</section>`;
 const modeBtns = (attr, list, cur) => `<div class="man"><span style="min-width:52px">보기</span>${list.map(([k, n]) => `<button type="button" data-${attr}="${k}" class="${k === cur ? "on" : ""}">${n}</button>`).join("")}</div>`;
 const TABS = {
-  amor: { name: "① 결정과 비결정", unit: "s", build: buildAmor, update: updAmor, dur: 46, stages: ST_A, cam: CAM_A[0], onStage: (i) => camTo(...CAM_A[i], 1200), graph: graphAmor,
+  amor: { name: "① 결정과 비결정", unit: "s", build: buildAmor, update: updAmor, dur: 46, stages: ST_A, cam: CAM_A[0], onStage: (i) => camFit(CAM_A[i], 1200), graph: graphAmor,
     ui: (t, i) => hlRows("atab", i, (s) => s),
     panel: () => `<section class="card"><h2>결정과 비결정</h2>
       <p>고체는 입자의 배열에 따라 <b>결정</b>과 <b>비결정</b>으로 나뉜다. 석영과 유리는 둘 다 SiO₂이지만, 석영은 결정이고 유리는 비결정이다.</p>${lg([[COL.si, "규소"], [COL.o, "산소"], ["#5fb8ff", "단위"], [COL.hl, "고리"]])}</section>
@@ -1043,7 +1076,7 @@ const TABS = {
         ${fact("결정을 기르는 법", "소금물이나 백반 용액을 천천히 증발시키면 입자들이 자리를 찾아 차곡차곡 쌓여 큰 결정이 된다. 너무 빨리 식히면 자리를 찾을 시간이 없어 작은 결정이나 비결정이 된다.")}
       </section>
       ${selCard}` },
-  metal: { name: "② 금속 결정과 단위 세포", unit: "s", build: buildMetal, update: updMetal, dur: 50, stages: ST_M, cam: CAM_M[0], onStage: (i) => camTo(...CAM_M[i], 1200), graph: graphMetal, bind: bindMetal,
+  metal: { name: "② 금속 결정과 단위 세포", unit: "s", build: buildMetal, update: updMetal, dur: 50, stages: ST_M, cam: CAM_M[0], onStage: (i) => { camFit(CAM_M[i], 1200); NM.zoom = null; }, graph: graphMetal, bind: bindMetal,
     ui: (t, i) => hlRows("mtab", i, (s) => s),
     meter: (t) => { const i = stageIdx(t), k = ST_M[i].k; return k === "trio" ? ["충전율", "52 · 68 · 74%"] : ["단위 세포 속 원자", `${LAT[k].per}개 · 배위수 ${LAT[k].cn}`]; },
     panel: () => `<section class="card"><h2>금속 결정과 단위 세포</h2>
@@ -1061,19 +1094,19 @@ const TABS = {
       <section class="card"><h3>관련된 사실</h3>
         ${fact("X선으로 결정을 보다 (1912~1913)", "라우에는 결정에 X선을 쏘면 회절 무늬가 생기는 것을 발견했다(1914 노벨상). 이어서 브래그 부자는 원자 층에서 반사된 X선이 $2d\\sin\\theta = n\\lambda$ 를 만족할 때 강해진다는 것을 밝혀 소금의 구조를 처음 알아냈다(1915 노벨상). 아들 로런스는 25세로, 지금도 가장 젊은 노벨 물리학상 수상자이다.")}
         ${fact("철은 온도에 따라 구조가 바뀐다", "철은 상온에서 체심 입방이지만 912 °C 이상에서는 면심 입방이 된다. 강철을 뜨겁게 했다가 물에 담가 급히 식히면(담금질) 구조가 바뀌는 도중에 굳어 매우 단단해진다.")}
-        ${fact("면심 입방 금속이 잘 늘어나는 까닭", "면심 입방에는 원자가 가장 빽빽한 평면이 여러 방향으로 있어 층이 미끄러질 길이 많다. 금 1 g으로 수 km 길이의 금실이나 수 m² 넓이의 금박을 만들 수 있다.")}
+        ${fact("면심 입방 금속이 잘 늘어나는 까닭", "면심 입방에는 원자가 가장 빽빽한 평면이 여러 방향으로 있어 층이 미끄러질 길이 많다. 금 1 g으로 수 km 길이의 금실이나 약 1 m² 넓이의 금박을 만들 수 있다.")}
         ${fact("케플러의 추측 (1611 → 1998)", "케플러는 같은 공을 가장 빽빽하게 쌓는 방법이 74%의 면심 입방(과일 가게의 오렌지 쌓기)이라고 추측했다. 이 추측은 1998년에야 컴퓨터를 이용해 증명되었다.")}
       </section>
       ${selCard}` },
-  pack: { name: "③ 조밀 쌓기", unit: "s", build: buildPack, update: updPack, dur: 46, stages: ST_P, cam: CAM_P[0], onStage: (i) => camTo(...CAM_P[i], 1200), graph: graphPack,
+  pack: { name: "③ 조밀 쌓기", unit: "s", build: buildPack, update: updPack, dur: 46, stages: ST_P, cam: CAM_P[0], onStage: (i) => camFit(CAM_P[i], 1200), graph: graphPack,
     ui: (t, i) => hlRows("ptab", i, (s) => s),
     panel: () => `<section class="card"><h2>조밀 쌓기 — 공을 가장 빽빽하게</h2>
       <p>같은 크기의 공을 층층이 쌓을 때, 셋째 층을 어디에 얹느냐에 따라 두 가지 구조가 생긴다. 둘 다 배위수 12, 충전율 74%로 가장 빽빽하다.</p>${lg([[COL.A, "A층"], [COL.Bl, "B층"], [COL.Cl, "C층"], [COL.hl, "면심 입방 단위 세포"]])}</section>
       <section class="card"><h3>그래프</h3><canvas id="graph" class="gr" width="500" height="400"></canvas></section>
       ${stagesCard()}
       <section class="card"><h3>두 가지 조밀 쌓기</h3><table class="cmp" id="ptab"><tr><th></th><th>쌓는 순서</th><th>예</th></tr>
-        <tr data-s="2"><td>육방 조밀 쌓기</td><td>ABAB…</td><td>Mg, Zn, Ti, Co</td></tr>
-        <tr data-s="3"><td>입방 조밀 쌓기<br>(= 면심 입방)</td><td>ABCABC…</td><td>Al, Cu, Ag, Au</td></tr></table></section>
+        <tr data-s="2"><td>육방 밀집 구조</td><td>ABAB…</td><td>Mg, Zn, Ti, Co</td></tr>
+        <tr data-s="3"><td>입방 밀집 구조<br>(= 면심 입방)</td><td>ABCABC…</td><td>Al, Cu, Ag, Au</td></tr></table></section>
       ${eqCard("구멍의 크기", [[H`r_{\text{사면체}} = \left(\sqrt{\tfrac32} - 1\right) r \approx 0.225\,r`, "공 4개 사이"], [H`r_{\text{팔면체}} = \left(\sqrt2 - 1\right) r \approx 0.414\,r`, "공 6개 사이"], [H`h = 2r\sqrt{\tfrac23} \approx 1.633\,r`, "층 사이의 높이"]])}
       <section class="card"><h3>관련된 사실</h3>
         ${fact("구멍의 수", "조밀 쌓기에서 공 하나당 팔면체 구멍은 1개, 사면체 구멍은 2개 있다. 그래서 면심 입방 단위 세포(공 4개)에는 팔면체 구멍 4개, 사면체 구멍 8개가 있다 — ④ 탭의 NaCl과 CaF₂가 이 구멍을 채운 구조이다.")}
@@ -1081,7 +1114,7 @@ const TABS = {
         ${fact("쌓임 결함", "실제 금속에서는 ABCABC… 사이에 가끔 ABCAB<b>A</b>BC… 처럼 순서가 어긋난 곳(쌓임 결함)이 생긴다. 이런 결함이 금속의 강도에 큰 영향을 준다.")}
       </section>
       ${selCard}` },
-  ion: { name: "④ 이온 결정", unit: "s", build: buildIon, update: updIon, dur: 54, stages: ST_I, cam: CAM_I[0], onStage: (i) => camTo(...CAM_I[i], 1200), graph: graphIon, bind: bindIon,
+  ion: { name: "④ 이온 결정", unit: "s", build: buildIon, update: updIon, dur: 54, stages: ST_I, cam: CAM_I[0], onStage: (i) => { camFit(CAM_I[i], 1200); NI.zoom = null; }, graph: graphIon, bind: bindIon,
     ui: (t, i) => hlRows("itab", i, (s) => s),
     panel: () => `<section class="card"><h2>이온 결정</h2>
       <p>양이온과 음이온이 <b>정전기적 인력</b>으로 규칙적으로 쌓인 결정이다. 이온의 크기 비와 전하 비가 구조를 정한다. 단계마다 공간 채움 → 단위 세포 자르기 → 배위수 순서로 보여 준다.</p>
@@ -1091,7 +1124,7 @@ const TABS = {
       ${stagesCard()}
       <section class="card"><h3>세 가지 이온 결정</h3><table class="cmp" id="itab"><tr><th></th><th>단위 세포 속</th><th>배위수</th><th>반지름 비</th></tr>
         <tr data-s="0"><td>NaCl</td><td>Na⁺ 4, Cl⁻ 4</td><td>6 : 6</td><td>0.56</td></tr>
-        <tr data-s="1"><td>CsCl</td><td>Cs⁺ 1, Cl⁻ 1</td><td>8 : 8</td><td>0.93</td></tr>
+        <tr data-s="1"><td>CsCl</td><td>Cs⁺ 1, Cl⁻ 1</td><td>8 : 8</td><td>0.96</td></tr>
         <tr data-s="2"><td>CaF₂</td><td>Ca²⁺ 4, F⁻ 8</td><td>8 : 4</td><td>0.85</td></tr></table></section>
       ${eqCard("식", [[H`F = k\frac{q_1 q_2}{r^2}`, "이온 사이의 힘(쿨롱 법칙): 전하가 클수록, 거리가 가까울수록 세다"], [H`\text{녹는점: } \text{MgO}\ (2852\ ^\circ\text{C}) > \text{NaCl}\ (801\ ^\circ\text{C})`, H`$\text{Mg}^{2+}, \text{O}^{2-}$ 는 전하가 2배이고 더 작아서 힘이 훨씬 세다`], [H`\frac{r_+}{r_-}:\ 0.225 \sim 0.414 \to 4,\ \ 0.414 \sim 0.732 \to 6,\ \ 0.732 \text{ 이상} \to 8`, "반지름 비에 따른 배위수(대략적인 규칙)"]])}
       <section class="card"><h3>관련된 사실</h3>
@@ -1101,7 +1134,7 @@ const TABS = {
         ${fact("형석의 이름", "형석(fluorite)은 녹는 온도가 낮아 제철할 때 ‘흐르게 하는 돌’(라틴어 fluere)로 썼다. 자외선을 받아 빛나는 현상인 형광(fluorescence)도 형석에서 이름을 땄다.")}
       </section>
       ${selCard}` },
-  cov: { name: "⑤ 공유 결정과 분자 결정", unit: "s", build: buildCov, update: updCov, dur: 52, stages: ST_C, cam: CAM_C[0], onStage: (i) => camTo(...CAM_C[i], 1200), graph: graphCov,
+  cov: { name: "⑤ 공유 결정과 분자 결정", unit: "s", build: buildCov, update: updCov, dur: 52, stages: ST_C, cam: CAM_C[0], onStage: (i) => camFit(CAM_C[i], 1200), graph: graphCov,
     ui: (t, i) => hlRows("ctab", i, (s) => s),
     panel: () => `<section class="card"><h2>공유 결정과 분자 결정</h2>
       <p><b>공유 결정</b>은 원자 전체가 공유 결합으로 이어진 거대한 그물이고, <b>분자 결정</b>은 분자들이 약한 분자 사이 힘(수소 결합 포함)으로 쌓인 것이다.</p>${lg([[COL.c, "탄소"], [COL.si, "규소"], [COL.o, "산소"], [COL.h, "수소"], [COL.e, "움직이는 전자"]])}</section>
@@ -1114,10 +1147,10 @@ const TABS = {
         <tr data-s="4"><td>분자</td><td>분자, 분자 사이 힘</td><td>낮다</td><td>안 통함</td><td>얼음, 드라이아이스, 아이오딘</td></tr></table></section>
       ${eqCard("식", [[H`\rho_{\text{얼음}} = 0.917\ \text{g/cm}^3 < \rho_{\text{물}} = 1.000\ \text{g/cm}^3`, "얼음은 빈 공간이 많아 물보다 밀도가 작다 (물은 4 °C에서 가장 무겁다)"], [H`\text{Si} : \text{O} = 1 : 4\times\tfrac12 = 1 : 2`, "석영의 화학식이 SiO₂인 까닭"]])}
       <section class="card"><h3>관련된 사실</h3>
-        ${fact("다이아몬드와 흑연: 동소체", "둘 다 탄소로만 되어 있지만 배열이 달라 성질이 정반대이다. 이렇게 같은 원소로 된 다른 물질을 동소체라 한다. 보통 압력에서는 흑연이 더 안정하지만, 다이아몬드가 흑연으로 바뀌는 데는 수십억 년이 걸린다.")}
+        ${fact("다이아몬드와 흑연: 동소체", "둘 다 탄소로만 되어 있지만 배열이 달라 성질이 정반대이다. 이렇게 같은 원소로 된 다른 물질을 동소체라 한다. 보통 압력에서는 흑연이 더 안정하지만, 상온에서는 다이아몬드가 흑연으로 바뀌는 변화가 너무 느려 사실상 일어나지 않는다.")}
         ${fact("그래핀 (2010 노벨상)", "흑연에서 한 층만 떼어 낸 것이 그래핀이다. 가임과 노보셀로프는 2004년 스카치테이프로 흑연을 계속 벗겨 내어 그래핀을 얻었다. 원자 한 층 두께이지만 강철보다 강하고 전기를 아주 잘 통한다.")}
         ${fact("얼음이 물에 뜨지 않는다면", "얼음이 물보다 무거웠다면 겨울에 호수가 바닥부터 얼어 물고기가 살 수 없었을 것이다. 물 위에 뜬 얼음이 아래의 물을 덮어 따뜻하게 지켜 준다.")}
-        ${fact("인공 다이아몬드", "1954년 제너럴 일렉트릭은 흑연에 5만 기압, 1500 °C 이상을 가해 다이아몬드를 만들었다. 지금은 공업용 다이아몬드 대부분이 인공이다.")}
+        ${fact("인공 다이아몬드", "1954년 제너럴 일렉트릭은 금속 촉매와 함께 흑연에 수만 기압, 1500 °C가 넘는 온도를 가해 다이아몬드를 만들었다. 지금은 공업용 다이아몬드 대부분이 인공이다.")}
       </section>
       ${selCard}` },
 };

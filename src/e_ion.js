@@ -5,7 +5,7 @@ const ION = {
   NaCl: { n: "염화 나트륨", a: 5.64, cells: 2, cen: [1.5, 1, 1], cat: ["Na", COL.na, 1.02, "Na⁺"], an: ["Cl", COL.cl, 1.81, "Cl⁻"], cn: [6, 6], per: [4, 4],
     basis: [[1, 0, 0, 0], [1, 0.5, 0.5, 0], [1, 0.5, 0, 0.5], [1, 0, 0.5, 0.5], [0, 0.5, 0, 0], [0, 0, 0.5, 0], [0, 0, 0, 0.5], [0, 0.5, 0.5, 0.5]], ratio: 0.56 },
   CsCl: { n: "염화 세슘", a: 4.12, cells: 3, cen: [1.5, 1.5, 1.5], cat: ["Cs", COL.cs, 1.74, "Cs⁺"], an: ["Cl", COL.cl, 1.81, "Cl⁻"], cn: [8, 8], per: [1, 1],
-    basis: [[1, 0, 0, 0], [0, 0.5, 0.5, 0.5]], ratio: 0.93 },
+    basis: [[1, 0, 0, 0], [0, 0.5, 0.5, 0.5]], ratio: 0.96 },
   CaF2: { n: "플루오린화 칼슘(형석)", a: 5.46, cells: 2, cen: [1, 1, 1], cat: ["Ca", COL.ca, 1.12, "Ca²⁺"], an: ["F", COL.f, 1.31, "F⁻"], cn: [8, 4], per: [4, 8],
     basis: [[0, 0, 0, 0], [0, 0.5, 0.5, 0], [0, 0.5, 0, 0.5], [0, 0, 0.5, 0.5], ...[0.25, 0.75].flatMap((x) => [0.25, 0.75].flatMap((y) => [0.25, 0.75].map((z) => [1, x, y, z])))], ratio: 0.85 } };
 const ST_I = [
@@ -14,7 +14,7 @@ const ST_I = [
   { n: "형석(CaF₂)", t0: 22, k: "CaF2", d: H`$\text{Ca}^{2+}$ 가 면심 입방으로 늘어서고, 그 사이의 사면체 구멍 8개에 모두 $\text{F}^-$ 가 들어 있다. 단위 세포 속 $\text{Ca}^{2+}$ 4개, $\text{F}^-$ 8개 → 1 : 2, 그래서 화학식이 $\text{CaF}_2$ 이다. $\text{Ca}^{2+}$ 는 $\text{F}^-$ 8개, $\text{F}^-$ 는 $\text{Ca}^{2+}$ 4개와 맞닿는다(8 : 4).` },
   { n: "부서짐과 펴짐", t0: 33, k: "slab", d: H`힘을 주어 층을 한 칸 밀어 본다. <b>이온 결정</b>은 같은 전하를 띤 이온끼리 마주 보게 되어 서로 밀어내고 <b>쪼개진다</b>(부서지기 쉽다). <b>금속</b>은 자유 전자가 양이온 사이를 메우고 있어 층이 미끄러져도 결합이 유지된다 — 펴지고 늘어난다.` },
   { n: "전기 전도성", t0: 44, k: "cond", d: H`고체 이온 결정은 이온이 제자리에 묶여 있어 전류가 흐르지 않는다. 녹이거나 물에 녹이면 이온이 자유롭게 움직여 $(+)$ 이온은 $(-)$극으로, $(-)$ 이온은 $(+)$극으로 가며 전류가 흐른다.` }];
-const CAM_I = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 40, -Math.PI / 2, 1.5], [v3(0, -1, 0), 38, -Math.PI / 2 - 0.15, 1.35]];
+const CAM_I = [[v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(0, 0, 0), 30, -Math.PI / 2 - 0.5, 1.15], [v3(1.5, 0, 0), 46, -Math.PI / 2, 1.5], [v3(0, -1, 0), 38, -Math.PI / 2 - 0.15, 1.35]];
 function ionPts(S, n) {
   const P = [], seen = new Set();
   for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) for (let k = 0; k <= n; k++) for (const b of S.basis) {
@@ -22,7 +22,7 @@ function ionPts(S, n) {
   }
   return P;
 }
-function disposeI() { (NI.objs || []).forEach((o) => { try { (o.d ? o.d.m : o).dispose(); } catch (e) { /* 무시 */ } }); NI.objs = []; clearTagsOf(NI.tg); NI.tg = []; }
+function disposeI() { dropObjs(NI.objs); NI.objs = []; clearTagsOf(NI.tg); NI.tg = []; }
 function setupI(key) {
   disposeI(); NI.key = key; const o = NI.objs, tg = NI.tg;
   if (ION[key]) {
@@ -45,10 +45,11 @@ function setupI(key) {
     const s = 2.82, cols = 7, rows = 4; NI.sl = { s, cols, rows };
     NI.io = new Atoms(cols * rows, INFO.slabI, 28); NI.me = new Atoms(cols * rows, INFO.slabM, 28); NI.el = new Atoms(90, INFO.esea, 10, 0.9); o.push(NI.io, NI.me, NI.el);
     NI.flash = box(cols * s + 1, 0.5, 3, v3(-11, 0, 0), emat("#ff4040", 0.0)); NI.flash.material.alpha = 0; noGlow(NI.flash); o.push(NI.flash);
-    tg.push(tag("이온 결정", v3(-11, 8.4, 0), "val")); tg.push(tag("금속", v3(11, 8.4, 0), "val"));
-    tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 39 ? v3(-11 - cols * s / 2 - 2.5, s * 1.5, 0) : null), "hot")); tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 39 ? v3(11 - cols * s / 2 - 2.5, s * 1.5, 0) : null), "hot"));
-    tg.push(tag("같은 전하끼리 마주 본다 → 밀어낸다 → 쪼개진다", () => (TL.t > 37 ? v3(-11, -7.6, 0) : null), "hot"));
-    tg.push(tag("전자가 메워 주어 붙어 있다 → 펴진다", () => (TL.t > 37 ? v3(11, -7.6, 0) : null), "hot"));
+    // 이름표는 쪼개진 윗층과 겹치지 않도록 쪼개지기 전까지만 위에 둔다
+    tg.push(tag("이온 결정", () => (TL.t < 38 ? v3(-11, 8.4, 0) : null), "val")); tg.push(tag("금속", () => (TL.t < 38 ? v3(11, 8.4, 0) : null), "val"));
+    tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 38 ? v3(-11 - cols * s / 2 + 1.5, s * 1.5 + 2.6, 0) : null), "hot")); tg.push(tag("힘 →", () => (TL.t > 34.5 && TL.t < 38 ? v3(11 - cols * s / 2 + 1.5, s * 1.5 + 2.6, 0) : null), "hot"));
+    tg.push(tag("이온 결정: 같은 전하끼리 밀어내 쪼개진다", () => (TL.t > 37 ? v3(-11, -7.6, 0) : null), "hot"));
+    tg.push(tag("금속: 전자가 메워 주어 펴진다", () => (TL.t > 37 ? v3(11, -7.6, 0) : null), "hot"));
   } else {
     NI.cond = true; const bx = [-10, 10];
     const gm = glassMat(); bx.forEach((x) => { const b = box(13, 9, 7, v3(x, -1.5, 0), gm, INFO.beaker); o.push(b); });
@@ -70,6 +71,7 @@ function updIon(t, dt) {
     const tau = NI.mode === "auto" ? t - ST_I[i].t0 : { fill: 1.5, cut: 5, ball: 8 }[NI.mode], S = NI.S, P = NI.P, U = NI.U;
     const cut = tau >= 3.5 && tau < 6.5, ballM = tau >= 6.5, k2 = ballM ? smooth(6.5, 7.5, tau) : 0, sc = lerp(0.97, 0.42, k2);
     NI.cutOn = cut; NI.cnOn = ballM && tau >= 7.5;
+    if (cut !== NI.zoom) { NI.zoom = cut; const c = CAM_I[i]; if (cut) camTo(v3(0, 0, 0), fitR(c[1] * 0.6), c[2], c[3], 900); else if (NI.zoomed) camFit(c, 900); NI.zoomed = true; }
     P.forEach((p, k) => { const an = U[k].an, O = an ? NI.atA : NI.atC, X = an ? NI.atC : NI.atA; X.hide(k); if (cut) { O.hide(k); return; } let c = an ? S.an[1] : S.cat[1]; if (NI.cnOn && k !== NI.ci && !NI.nb.includes(k)) c = an ? "#2f5a3a" : "#4a3a6a"; if (NI.cnOn && k === NI.ci) c = COL.hl; O.put(k, p, (an ? S.an[2] : S.cat[2]) * sc, c); });
     NI.atA.flush(); NI.atC.flush();
     NI.pr.forEach(([a, b], k) => { if (ballM) NI.bd.link(k, P[a], P[b], 0.12 * k2); else NI.bd.hide(k); }); NI.bd.flush();
@@ -104,7 +106,7 @@ function graphIon(t, i) {
   if (i <= 2) {
     const A = axes(g, W, Hh, L, R, T, Bm, 0.2, 1, 0, 1, [[0.225, "0.225"], [0.414, "0.414"], [0.732, "0.732"], [1, "1"]], [], "양이온 반지름 ÷ 음이온 반지름", null);
     [[0.225, 0.414, "4", "#5fb8ff"], [0.414, 0.732, "6", "#66e09a"], [0.732, 1, "8", "#ffb347"]].forEach(([x0, x1, n, c]) => { g.fillStyle = c + "33"; g.fillRect(A.X(x0), T, A.X(x1) - A.X(x0), Bm - T); g.fillStyle = c; g.font = `17px ${F}`; g.textAlign = "center"; g.fillText(`배위수 ${n}`, (A.X(x0) + A.X(x1)) / 2, T + 22); g.textAlign = "left"; });
-    [["ZnS", 0.40, null], ["NaCl", 0.56, "NaCl"], ["CaF₂", 0.85, "CaF2"], ["CsCl", 0.93, "CsCl"]].forEach(([n, r, k], q) => { const on = ST_I[i].k === k, y = Bm - 40 - q * 52; g.fillStyle = on ? "#ffd24a" : "#9fb3cc"; g.beginPath(); g.arc(A.X(r), y, on ? 9 : 6, 0, 2 * Math.PI); g.fill(); g.font = `${on ? 18 : 15}px ${F}`; g.fillText(n, A.X(r) + 12, y + 6); });
+    [["ZnS", 0.33, null], ["NaCl", ION.NaCl.ratio, "NaCl"], ["CaF₂", ION.CaF2.ratio, "CaF2"], ["CsCl", ION.CsCl.ratio, "CsCl"]].forEach(([n, r, k], q) => { const on = ST_I[i].k === k, y = Bm - 40 - q * 52; g.fillStyle = on ? "#ffd24a" : "#9fb3cc"; g.beginPath(); g.arc(A.X(r), y, on ? 9 : 6, 0, 2 * Math.PI); g.fill(); g.font = `${on ? 18 : 15}px ${F}`; g.fillText(n, A.X(r) + 12, y + 6); });
     g.font = `19px ${F}`; g.fillStyle = "#dfe8f5"; g.fillText("반지름 비와 배위수", 14, 26); g.font = `15px ${F}`; g.fillStyle = "#9fb3cc"; g.fillText("양이온이 클수록 더 많은 음이온이 둘러쌀 수 있다", 14, 52);
   } else if (i === 3) {
     const x = clamp((t - 35) / 3), A = axes(g, W, Hh, L, R, T, Bm, 0, 1, -1.2, 1.2, [[0, "0"], [0.5, "½"], [1, "1칸"]], [[-1, "낮음"], [0, "0"], [1, "높음"]], "층이 미끄러진 거리", null);

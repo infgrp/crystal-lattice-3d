@@ -5,8 +5,8 @@ const HL = 2 * Math.sqrt(2 / 3), RH = 5.4, YO = -1.5 * HL;   // 층 사이 높�
 const ST_P = [
   { n: "A층: 가장 빽빽한 평면", t0: 0, d: H`같은 크기의 공을 평면에 가장 빽빽하게 늘어놓으면 공 하나를 <b>이웃 6개</b>가 둘러싼다. 이 층을 <b>A층</b>이라 하자. 공 사이에는 오목한 자리가 생긴다.` },
   { n: "B층: 오목한 자리에 얹기", t0: 7, d: H`A층 위의 오목한 자리는 두 종류(<b>B 자리</b> 주황, <b>C 자리</b> 초록)이다. 둘째 층은 한 종류에만 앉을 수 있다 — B 자리에 앉힌 층이 <b>B층</b>. 이제 C 자리는 비어 있다.` },
-  { n: "ABAB…: 육방 조밀 쌓기", t0: 15, d: H`셋째 층을 A층과 <b>똑같은 자리</b>에 얹으면 ABAB… 로 되풀이된다. 이것이 <b>육방 조밀 쌓기</b>(마그네슘, 아연, 타이타늄)이다. 육각기둥 모양의 단위가 보인다.` },
-  { n: "ABCABC…: 면심 입방", t0: 24, d: H`셋째 층을 비어 있던 <b>C 자리</b>에 얹으면 ABCABC… 가 된다. 이 쌓임에서 원자 14개를 골라 돌려 보면 <b>면심 입방</b> 단위 세포가 나타난다. 정육면체의 몸 대각선이 층에 수직이다. 두 쌓기 모두 배위수 12, 충전율 74%이다.` },
+  { n: "ABAB…: 육방 밀집 구조", t0: 15, d: H`셋째 층을 A층과 <b>똑같은 자리</b>에 얹으면 ABAB… 로 되풀이된다. 이것이 <b>육방 밀집 구조</b>(마그네슘, 아연, 타이타늄)이다. 육각기둥 모양의 단위가 보인다.` },
+  { n: "ABCABC…: 면심 입방", t0: 24, d: H`셋째 층을 비어 있던 <b>C 자리</b>에 얹으면 ABCABC… 가 된다. 이 쌓임에서 원자 14개를 골라 돌려 보면 <b>면심 입방</b> 단위 세포가 나타난다. 정육면체의 몸 대각선이 층에 수직이다. 두 구조 모두 배위수 12, 충전율 74%이다.` },
   { n: "사면체 구멍과 팔면체 구멍", t0: 35, d: H`조밀 쌓기에도 빈틈이 있다. 공 4개로 둘러싸인 <b>사면체 구멍</b>(작다, 반지름 $0.225r$)과 공 6개로 둘러싸인 <b>팔면체 구멍</b>(크다, $0.414r$)이다. 이온 결정에서는 작은 양이온이 이 구멍에 들어간다.` }];
 const CAM_P = [[v3(0, -1.2, 0), 24, -Math.PI / 2 - 0.4, 0.7], [v3(0, -0.6, 0), 24, -Math.PI / 2 - 0.4, 0.85], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, 0, 0), 28, -Math.PI / 2 - 0.35, 1.15], [v3(0, -1.2, 0), 20, -Math.PI / 2 - 0.3, 1.0]];
 function packGen() {
@@ -24,7 +24,7 @@ function buildPack() {
   const G = packGen(); Object.assign(NP, G);
   const nmx = Math.max(...G.L.map((l) => l.length));
   NP.lay = [0, 1, 2, 3].map(() => new Atoms(nmx, INFO.sphere, 28)); NP.hi = new Atoms(20, INFO.sphere, 32); NP.mk = new Atoms(80, INFO.site, 16, 0.4);
-  NP.cubeE = new Sticks(12, COL.hl, 0.06, false); NP.hex = new Sticks(18, "#5fe0ff", 0.05, false);
+  NP.cubeE = new Sticks(12, COL.hl, 0.06, false); NP.hex = new Sticks(18, "#5fe0ff", 0.08, false);
   // 사면체·팔면체 구멍
   const A = G.L[0], Bs = G.L[1], Cs = G.L[2].map((p) => v3(p.x, 0, p.z));
   const bi = pick(Bs, (p) => Math.hypot(p.x + 2.4, p.z - 0.6)), bt = Bs[bi], tA = A.map((p, k) => k).filter((k) => Math.abs(V.Distance(A[k], bt) - 2) < 0.02);
@@ -39,7 +39,7 @@ function buildPack() {
   tag("A층", win(0, 15, () => v3(RH + 1.6, YO, 0)), "val"); tag("B층", win(9.5, 24, () => v3(RH + 1.6, YO + HL, 0)), "val");
   tag("A층 (다시)", win(15.5, 24, () => v3(RH + 1.6, YO + 2 * HL, 0)), "val"); tag("B층", win(18, 24, () => v3(RH + 1.6, YO + 3 * HL, 0)), "val");
   tag("이웃 6개", win(3, 7, () => v3(0, YO + 1.7, 0)), "hot"); tag("B 자리", win(7.5, 10, () => NP.bSite.add(v3(0, YO + 1.4, 0))), "hot"); tag("C 자리: 비어 있다", win(7.5, 15, () => NP.cSite.add(v3(0, YO + 1.4, 0))), "hot");
-  tag("육방 조밀 쌓기 (ABAB…)", win(20.5, 24, () => v3(0, YO + 4 * HL + 1.4, 0)), "hot");
+  tag("육방 밀집 구조 (ABAB…)", win(20.5, 24, () => v3(0, YO + 4 * HL + 1.4, 0)), "hot");
   tag("C층", win(25, 31, () => v3(RH + 1.6, YO + 2 * HL, 0)), "val"); tag("A층", win(27.5, 31, () => v3(RH + 1.6, YO + 3 * HL, 0)), "val");
   tag("면심 입방 단위 세포가 보인다", win(32.5, 35, () => v3(0, YO + 1.5 * HL + 4.0, 0)), "hot");
   tag("사면체 구멍 (이웃 4)", win(36, 46, () => NP.tet.c.add(v3(0, YO - 2.1, 0))), "hot"); tag("팔면체 구멍 (이웃 6)", win(36, 46, () => NP.oct.c.add(v3(0, YO - 2.3, 0))), "hot");

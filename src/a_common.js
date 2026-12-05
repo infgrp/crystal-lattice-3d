@@ -122,5 +122,14 @@ function hullMesh(P, hex, a = 0.22) {
   const m = new B.Mesh("hull", scene), vd = new B.VertexData(), nr = []; vd.positions = pos; vd.indices = idx; B.VertexData.ComputeNormals(pos, idx, nr); vd.normals = nr; vd.applyToMesh(m);
   const mt = solidMat(hex, { e: 0.35, s: 0.2, a }); mt.backFaceCulling = false; mt.disableDepthWrite = true; m.material = mt; m.isPickable = false; noGlow(m); return m;
 }
+// 단계가 바뀔 때 만든 것들을 재질까지 함께 지운다(같은 탭 안에서 단계를 오가도 쌓이지 않게)
+function dropObjs(list) {
+  const mats = new Set();
+  (list || []).forEach((o) => { const m = o && o.d ? o.d.m : o; if (!m) return; if (o.mat) mats.add(o.mat); if (m.material) mats.add(m.material); try { m.dispose(); } catch (e) { /* 무시 */ } });
+  mats.forEach((x) => { try { x.dispose(); } catch (e) { /* 무시 */ } }); TRASH = TRASH.filter((x) => !mats.has(x));
+}
+// 좁은 화면(세로로 긴 3D 창)에서는 옆으로 넓은 장면이 잘리지 않도록 카메라를 뒤로 뺀다
+function fitR(r) { const asp = canvas.clientWidth / Math.max(1, canvas.clientHeight); return r * Math.pow(Math.max(1, 1.35 / asp), 0.85); }
+function camFit(c, ms) { camTo(c[0], fitR(c[1]), c[2], c[3], ms); }
 const near = (P, i, d, tol = 0.05) => P.map((q, j) => j).filter((j) => j !== i && Math.abs(V.Distance(P[i], P[j]) - d) < tol);
 function pick(list, f) { let b = -1, bv = Infinity; list.forEach((x, i) => { const v = f(x, i); if (v < bv) { bv = v; b = i; } }); return b; }

@@ -50,8 +50,10 @@ function buildAmor() {
 }
 // 가열: 결정은 녹는점에서 온도가 멈추고, 비결정은 서서히 물러진다
 const TMP = 1713, TSOFT = [1100, 1750];
-function heatC(t) { if (t < 27 || t >= 38) return [25, 0]; if (t < 31) return [lerp(25, TMP, (t - 27) / 4), 0]; if (t < 33.5) return [TMP, smooth(31, 33.5, t)]; return [Math.min(2000, lerp(TMP, 2000, (t - 33.5) / 3.5)), 1]; }
-function heatG(t) { if (t < 27 || t >= 38) return 25; return Math.min(2000, lerp(25, 2000, (t - 27) / 9.5)); }
+// 같은 불꽃으로 가열 → 녹기 전까지 두 고체의 온도 상승 빠르기(HR, °C/s)는 같다
+const HR = 280, TC1 = 27 + (TMP - 25) / HR, TC2 = TC1 + 2.2;
+function heatC(t) { if (t < 27 || t >= 38) return [25, 0]; if (t < TC1) return [25 + HR * (t - 27), 0]; if (t < TC2) return [TMP, smooth(TC1, TC2, t)]; return [Math.min(2000, TMP + HR * (t - TC2)), 1]; }
+function heatG(t) { if (t < 27 || t >= 38) return 25; return Math.min(2000, 25 + HR * (t - 27)); }
 function updAmor(t, dt) {
   WT += dt;
   const f2 = t < 14 ? 1 : t < 15 ? 1 - smooth(14, 15, t) : t < 26 ? 0 : smooth(26, 27, t), f3 = t < 14.5 ? 0 : t < 15.5 ? smooth(14.5, 15.5, t) : t < 26 ? 1 : 1 - smooth(26, 26.8, t);
